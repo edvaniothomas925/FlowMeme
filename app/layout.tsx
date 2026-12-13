@@ -112,6 +112,20 @@ export default function RootLayout({
           name="monetag"
           content="5e047416da042e0b88149111ecc082a0"
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function () {
+  var path = window.location.pathname || '/';
+  var blocked = ['/editor', '/stickers', '/video', '/privacidade', '/offline', '/admin'];
+  var isBlocked = blocked.some(function (prefix) {
+    return path === prefix || path.indexOf(prefix + '/') === 0;
+  });
+  if (!isBlocked && !document.querySelector('script[data-zone="12486124"]')) {
+    (function(s){s.dataset.zone='12486124',s.src='https://n6wxm.com/vignette.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+  }
+})();`,
+          }}
+        />
       </head>
       <body className="antialiased" suppressHydrationWarning>
         <script
