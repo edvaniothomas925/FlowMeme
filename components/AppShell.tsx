@@ -16,7 +16,6 @@ import {
 import { useTheme } from '@/hooks/useTheme';
 import { PWAInstallButton } from '@/components/PWAInstallButton';
 import { OfflineIndicator } from '@/components/OfflineIndicator';
-import { MonetagScriptLoader } from '@/components/MonetagScriptLoader';
 import { trackStudioEvent } from '@/lib/analytics';
 
 const NAV_ITEMS = [
@@ -50,8 +49,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-[#0B0F17] dark:text-slate-100 transition-colors">
-      <MonetagScriptLoader />
-
       {/* Desktop & Mobile Top Navigation */}
       <header className="sticky top-0 z-40 h-14 md:h-16 border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-[#0B0F17]/90 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
