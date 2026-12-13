@@ -111,6 +111,20 @@ export async function listStickers(): Promise<SavedSticker[]> {
   }
 }
 
+export async function getSticker(id: string): Promise<SavedSticker | null> {
+  try {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_STICKERS, 'readonly');
+      const req = tx.objectStore(STORE_STICKERS).get(id);
+      req.onsuccess = () => resolve((req.result as SavedSticker) || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function saveSticker(sticker: SavedSticker): Promise<void> {
   await putInStore(STORE_STICKERS, sticker);
 }
@@ -137,10 +151,10 @@ export async function deletePack(id: string): Promise<void> {
   await deleteFromStore(STORE_PACKS, id);
 }
 
-// Favorites & Recent Templates
-interface MetaRecord {
+// Favorites, Recent Templates & Real Usage Counts
+interface MetaRecord<T = string[]> {
   key: string;
-  value: string[];
+  value: T;
 }
 
 export async function getFavoriteIds(): Promise<string[]> {
@@ -149,7 +163,7 @@ export async function getFavoriteIds(): Promise<string[]> {
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_META, 'readonly');
       const req = tx.objectStore(STORE_META).get('favorites');
-      req.onsuccess = () => resolve((req.result as MetaRecord | undefined)?.value || []);
+      req.onsuccess = () => resolve((req.result as MetaRecord<string[]> | undefined)?.value || []);
       req.onerror = () => resolve([]);
     });
   } catch {
@@ -162,7 +176,7 @@ export async function toggleFavoriteId(templateId: string): Promise<string[]> {
   const next = current.includes(templateId)
     ? current.filter((id) => id !== templateId)
     : [templateId, ...current];
-  await putInStore<MetaRecord>(STORE_META, { key: 'favorites', value: next });
+  await putInStore<MetaRecord<string[]>>(STORE_META, { key: 'favorites', value: next });
   return next;
 }
 
@@ -172,7 +186,7 @@ export async function getRecentTemplateIds(): Promise<string[]> {
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_META, 'readonly');
       const req = tx.objectStore(STORE_META).get('recentTemplates');
-      req.onsuccess = () => resolve((req.result as MetaRecord | undefined)?.value || []);
+      req.onsuccess = () => resolve((req.result as MetaRecord<string[]> | undefined)?.value || []);
       req.onerror = () => resolve([]);
     });
   } catch {
@@ -184,7 +198,36 @@ export async function recordRecentTemplateId(templateId: string): Promise<void> 
   try {
     const current = await getRecentTemplateIds();
     const next = [templateId, ...current.filter((id) => id !== templateId)].slice(0, 12);
-    await putInStore<MetaRecord>(STORE_META, { key: 'recentTemplates', value: next });
+    await putInStore<MetaRecord<string[]>>(STORE_META, { key: 'recentTemplates', value: next });
+    await incrementTemplateUsage(templateId);
+  } catch {
+    // ignore storage quota failure
+  }
+}
+
+export async function getTemplateUsageCounts(): Promise<Record<string, number>> {
+  try {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_META, 'readonly');
+      const req = tx.objectStore(STORE_META).get('templateUsage');
+      req.onsuccess = () =>
+        resolve((req.result as MetaRecord<Record<string, number>> | undefined)?.value || {});
+      req.onerror = () => resolve({});
+    });
+  } catch {
+    return {};
+  }
+}
+
+export async function incrementTemplateUsage(templateId: string): Promise<void> {
+  try {
+    const counts = await getTemplateUsageCounts();
+    counts[templateId] = (counts[templateId] || 0) + 1;
+    await putInStore<MetaRecord<Record<string, number>>>(STORE_META, {
+      key: 'templateUsage',
+      value: counts,
+    });
   } catch {
     // ignore storage quota failure
   }

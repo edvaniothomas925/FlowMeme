@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Download,
   Film,
@@ -27,7 +27,20 @@ import {
   previewSoundEffect,
   renderSoundEffectBuffer,
 } from '@/lib/sound-engine';
-import { AdSlot } from '@/components/AdSlot';
+import {
+  getTemplateByIdOrSlug,
+  renderPanelTemplateToDataUrl,
+} from '@/lib/templates-data';
+import { getSticker } from '@/lib/storage';
+import {
+  consumePendingVideoImage,
+  stageImageForMeme,
+} from '@/lib/studio-bridge';
+import { trackStudioEvent } from '@/lib/analytics';
+import {
+  PostExportModal,
+  type PostExportData,
+} from '@/components/PostExportModal';
 
 type VideoAspect = '1:1' | '9:16' | '16:9';
 type VideoMotion = 'none' | 'zoom' | 'pulse';
@@ -88,8 +101,11 @@ function pickSupportedVideoMime(): { mime: string; ext: 'mp4' | 'webm'; note: st
 }
 
 export function VideoStudio() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const sfxParam = searchParams.get('sfx');
+  const templateParam = searchParams.get('template');
+  const stickerParam = searchParams.get('sticker');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
@@ -157,6 +173,7 @@ export function VideoStudio() {
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [postExportData, setPostExportData] = useState<PostExportData | null>(null);
 
   const dims = ASPECT_DIMS[aspect];
 
@@ -165,6 +182,71 @@ export function VideoStudio() {
       setCodecInfo(pickSupportedVideoMime());
     });
   }, []);
+
+  useEffect(() => {
+    const currentUrl = postExportData?.previewUrl;
+    return () => {
+      if (currentUrl && currentUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(currentUrl);
+      }
+    };
+  }, [postExportData]);
+
+  // Load pending image from Meme/Sticker studio, ?template=, or ?sticker=
+  useEffect(() => {
+    let active = true;
+    const pending = consumePendingVideoImage();
+    if (pending) {
+      queueMicrotask(() => {
+        if (!active) return;
+        setVisualKind('image');
+        setVisualSrc(pending);
+        setHeadlineText('');
+        setStatusMsg('Imagem importada para o criador de vídeo!');
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (templateParam) {
+      const tpl = getTemplateByIdOrSlug(templateParam);
+      if (tpl) {
+        const src = tpl.imageUrl || renderPanelTemplateToDataUrl(tpl);
+        const topLayer = tpl.defaultLayers[0];
+        queueMicrotask(() => {
+          if (!active) return;
+          setVisualKind('image');
+          setVisualSrc(src);
+          if (topLayer && topLayer.type === 'text') {
+            setHeadlineText(topLayer.text);
+          } else {
+            setHeadlineText(tpl.title);
+          }
+          setStatusMsg(`Modelo "${tpl.title}" carregado para vídeo!`);
+        });
+      }
+      return () => {
+        active = false;
+      };
+    }
+
+    if (stickerParam) {
+      getSticker(stickerParam)
+        .then((stk) => {
+          if (!active || !stk) return;
+          setVisualKind('image');
+          setVisualSrc(stk.dataUrl);
+          setHeadlineText(stk.name);
+          setStatusMsg(`Sticker "${stk.name}" carregado para vídeo!`);
+        })
+        .catch(() => undefined);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [templateParam, stickerParam]);
 
   // Load sound effect from query param if sent from Biblioteca
   const selectBuiltinSound = useCallback(async (sfx: SoundEffectItem) => {
@@ -467,6 +549,17 @@ export function VideoStudio() {
     setIsRecordingMic(false);
   };
 
+  const triggerBlobDownload = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  };
+
   const handleExportVideo = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -556,14 +649,26 @@ export function VideoStudio() {
       audioCtx?.close().catch(() => undefined);
 
       const finalBlob = await donePromise;
-      const url = URL.createObjectURL(finalBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `flowmeme-video-${Date.now()}.${codecInfo.ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1200);
+      const fileName = `flowmeme-video-${Date.now()}.${codecInfo.ext}`;
+      triggerBlobDownload(finalBlob, fileName);
+
+      trackStudioEvent({
+        event: 'video_export',
+        route: '/video',
+        tool: 'video',
+        format: codecInfo.ext,
+      });
+
+      const previewUrl = URL.createObjectURL(finalBlob);
+      setPostExportData({
+        kind: 'video',
+        title: headlineText.trim() || 'Vídeo FlowMeme',
+        fileName,
+        mimeType: codecInfo.mime,
+        sizeBytes: finalBlob.size,
+        previewUrl,
+        blob: finalBlob,
+      });
       setStatusMsg(
         `Vídeo exportado em ${codecInfo.ext.toUpperCase()} (${formatBytes(finalBlob.size)}).`
       );
@@ -1091,7 +1196,42 @@ export function VideoStudio() {
         </section>
       </div>
 
-      <AdSlot slotName="video-bottom" />
+      <PostExportModal
+        data={postExportData}
+        onClose={() => setPostExportData(null)}
+        onDownloadAgain={() => {
+          if (postExportData) {
+            triggerBlobDownload(postExportData.blob, postExportData.fileName);
+          }
+        }}
+        onCreateAnother={() => {
+          setPostExportData(null);
+          setCurrentTimeSec(0);
+        }}
+        onPrimaryCrossAction={() => {
+          setPostExportData(null);
+          try {
+            const snap = canvasRef.current?.toDataURL('image/png') || '';
+            if (snap && stageImageForMeme(snap)) {
+              trackStudioEvent({
+                event: 'studio_transition',
+                route: '/video',
+                tool: 'video',
+                format: 'meme',
+              });
+              router.push('/editor?from=video');
+            }
+          } catch {
+            router.push('/editor');
+          }
+        }}
+        primaryCrossLabel="Criar meme com este quadro"
+        onSecondaryCrossAction={() => {
+          setPostExportData(null);
+          router.push('/biblioteca');
+        }}
+        secondaryCrossLabel="Abrir biblioteca"
+      />
     </div>
   );
 }

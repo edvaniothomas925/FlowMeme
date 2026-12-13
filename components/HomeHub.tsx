@@ -15,6 +15,7 @@ import { MEME_TEMPLATES } from '@/lib/templates-data';
 import {
   deleteProject,
   getFavoriteIds,
+  getTemplateUsageCounts,
   listPacks,
   listProjects,
   listStickers,
@@ -24,10 +25,12 @@ import type { MemeProject } from '@/types/flowmeme';
 import { TemplatePreviewCard } from '@/components/TemplatePreviewCard';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { AdSlot } from '@/components/AdSlot';
+import { SponsoredCollectionBanner } from '@/components/SponsoredCollectionBanner';
 
 export function HomeHub() {
   const [projects, setProjects] = useState<MemeProject[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
+  const [usageCounts, setUsageCounts] = useState<Record<string, number>>({});
   const [stickerCount, setStickerCount] = useState(0);
   const [packCount, setPackCount] = useState(0);
   const [loadingLocal, setLoadingLocal] = useState(true);
@@ -35,13 +38,20 @@ export function HomeHub() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([listProjects(), getFavoriteIds(), listStickers(), listPacks()])
-      .then(([proj, favs, stickers, packs]) => {
+    Promise.all([
+      listProjects(),
+      getFavoriteIds(),
+      listStickers(),
+      listPacks(),
+      getTemplateUsageCounts(),
+    ])
+      .then(([proj, favs, stickers, packs, counts]) => {
         if (!active) return;
         setProjects(proj);
         setFavorites(favs);
         setStickerCount(stickers.length);
         setPackCount(packs.length);
+        setUsageCounts(counts);
       })
       .finally(() => {
         if (active) setLoadingLocal(false);
@@ -63,7 +73,14 @@ export function HomeHub() {
     setDeleteTarget(null);
   };
 
-  const popularTemplates = MEME_TEMPLATES.filter((t) => t.popular).slice(0, 6);
+  // Sort by real local usage when available, preserving curated popular fallback
+  const popularTemplates = [...MEME_TEMPLATES]
+    .sort((a, b) => {
+      const diff = (usageCounts[b.id] || 0) - (usageCounts[a.id] || 0);
+      if (diff !== 0) return diff;
+      return Number(!!b.popular) - Number(!!a.popular);
+    })
+    .slice(0, 6);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 space-y-10">
@@ -118,7 +135,7 @@ export function HomeHub() {
                 Editor de Memes
               </h2>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                Textos, contorno, emojis, formas, câmara e exportação PNG, JPG ou WebP.
+                Textos, contorno, emojis, stickers guardados, formas e exportação PNG, JPG ou WebP.
               </p>
             </div>
             <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-orange-600 transition-colors mt-0.5" />
@@ -156,6 +173,8 @@ export function HomeHub() {
         </div>
       </section>
 
+      <SponsoredCollectionBanner />
+
       {/* Popular Templates */}
       <section aria-labelledby="modelos-populares-heading">
         <div className="flex items-center justify-between gap-4">
@@ -164,7 +183,7 @@ export function HomeHub() {
               id="modelos-populares-heading"
               className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white"
             >
-              Modelos populares
+              Modelos em destaque
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               Escolhe um modelo para começar a editar em segundos
@@ -186,10 +205,14 @@ export function HomeHub() {
               template={template}
               isFavorite={favorites.includes(template.id)}
               onToggleFavorite={handleToggleFavorite}
+              usageCount={usageCounts[template.id]}
+              showModelPageLink
             />
           ))}
         </div>
       </section>
+
+      <AdSlot position="home-feed" />
 
       {/* Recent Local Projects */}
       <section aria-labelledby="projectos-recentes-heading">
@@ -291,8 +314,6 @@ export function HomeHub() {
           </div>
         )}
       </section>
-
-      <AdSlot slotName="home-bottom" />
 
       <ConfirmDialog
         open={!!deleteTarget}

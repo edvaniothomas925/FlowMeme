@@ -90,6 +90,19 @@ test('hitTestLayers respects layer order, visibility, and rotation', () => {
       emoji: '🔥',
       size: 60,
     },
+    {
+      id: 'sticker-overlay',
+      type: 'image',
+      src: 'data:image/png;base64,iVBORw0KGgo=',
+      label: 'Sticker Teste',
+      x: 820,
+      y: 300,
+      width: 180,
+      height: 180,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+    },
   ];
 
   // Hidden layer is skipped, bottom layer is hit
@@ -98,6 +111,8 @@ test('hitTestLayers respects layer order, visibility, and rotation', () => {
   assert.equal(hitTestLayers(layers, 500, 580)?.id, 'rotated');
   // Point 80px to the right of rotated center is outside rotated 60px height
   assert.equal(hitTestLayers(layers, 580, 500), null);
+  // Sticker ImageLayer is selectable inside its bounding box
+  assert.equal(hitTestLayers(layers, 860, 340)?.id, 'sticker-overlay');
 });
 
 test('wrapCanvasText wraps long phrases cleanly across lines', () => {

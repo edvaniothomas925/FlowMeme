@@ -1,16 +1,20 @@
 export type TemplateCategory =
-  | 'Humor'
-  | 'Reacções'
-  | 'Amor'
-  | 'Amizade'
+  | 'Angola'
+  | 'Futebol'
+  | 'Relacionamentos'
+  | 'Fim do mês'
   | 'Trabalho'
   | 'Escola'
+  | 'Humor'
+  | 'Reacções'
+  | 'Animais'
+  | 'Amor'
+  | 'Amizade'
   | 'Tecnologia'
   | 'Negócios'
-  | 'Angola'
   | 'Tendências';
 
-export type LayerType = 'text' | 'emoji' | 'shape';
+export type LayerType = 'text' | 'emoji' | 'shape' | 'image';
 
 export type ShapeKind = 'rect' | 'circle' | 'bubble' | 'arrow' | 'censor' | 'star';
 
@@ -55,7 +59,13 @@ export interface ShapeLayer extends BaseLayer {
   strokeWidth: number;
 }
 
-export type MemeLayer = TextLayer | EmojiLayer | ShapeLayer;
+export interface ImageLayer extends BaseLayer {
+  type: 'image';
+  src: string;
+  label: string;
+}
+
+export type MemeLayer = TextLayer | EmojiLayer | ShapeLayer | ImageLayer;
 
 export type AspectPreset = 'original' | '1:1' | '4:5' | '16:9' | '9:16';
 
@@ -73,14 +83,33 @@ export interface MemeProject {
   updatedAt: number;
 }
 
+export interface SponsorshipMeta {
+  campaignId: string;
+  sponsorName: string;
+  badgeLabel: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  active: boolean;
+}
+
 export interface MemeTemplate {
   id: string;
+  slug: string;
   title: string;
   category: TemplateCategory;
   description: string;
+  tags: string[];
   imageUrl?: string; // local /templates/*.jpg or generated panel layout
   panelLayout?: {
-    kind: 'split-vertical' | 'split-horizontal' | 'breaking-news' | 'chart-up' | 'brain-levels' | 'angola-card';
+    kind:
+      | 'split-vertical'
+      | 'split-horizontal'
+      | 'breaking-news'
+      | 'chart-up'
+      | 'brain-levels'
+      | 'angola-card'
+      | 'football-card'
+      | 'payday-card';
     accentColor: string;
     secondaryColor: string;
     labels?: string[];
@@ -89,6 +118,30 @@ export interface MemeTemplate {
   height: number;
   defaultLayers: Omit<TextLayer, 'id'>[];
   popular?: boolean;
+  sponsorship?: SponsorshipMeta;
+}
+
+export interface SponsorshipCampaign {
+  id: string;
+  kind: 'sticker-pack' | 'meme-template' | 'thematic-campaign' | 'direct-banner';
+  sponsorName: string;
+  title: string;
+  description: string;
+  targetCategory?: TemplateCategory;
+  ctaLabel: string;
+  ctaUrl: string;
+  active: boolean;
+  startsAt?: string;
+  endsAt?: string;
+}
+
+export interface LocalAnalyticsSummary {
+  memeExports: number;
+  stickerExports: number;
+  videoExports: number;
+  shares: number;
+  studioTransitions: number;
+  lastUpdatedAt: number;
 }
 
 export interface SavedSticker {

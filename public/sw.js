@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flowmeme-shell-v1';
+const CACHE_NAME = 'flowmeme-shell-v2';
 const OFFLINE_URL = '/offline';
 
 const ESSENTIAL_ASSETS = [

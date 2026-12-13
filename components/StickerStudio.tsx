@@ -1,9 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import JSZip from 'jszip';
-import { parseGIF, decompressFrames } from 'gifuct-js';
-import { GIFEncoder, quantize, applyPalette } from 'gifenc';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   CheckCircle2,
   Download,
@@ -39,8 +37,17 @@ import {
   savePack,
   saveSticker,
 } from '@/lib/storage';
+import {
+  consumePendingStickerImage,
+  stageImageForMeme,
+  stageImageForVideo,
+} from '@/lib/studio-bridge';
+import { trackStudioEvent } from '@/lib/analytics';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { AdSlot } from '@/components/AdSlot';
+import {
+  PostExportModal,
+  type PostExportData,
+} from '@/components/PostExportModal';
 
 type StickerTab = 'estatico' | 'animado' | 'pacotes';
 type CutoutTool = 'none' | 'wand' | 'eraser' | 'restore';
@@ -67,11 +74,17 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
 }
 
 export function StickerStudio() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab');
+
   const [activeTab, setActiveTab] = useState<StickerTab>('estatico');
   const [savedStickers, setSavedStickers] = useState<SavedSticker[]>([]);
   const [packs, setPacks] = useState<StickerPack[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [postExportData, setPostExportData] = useState<PostExportData | null>(null);
+  const [postExportIsAnimated, setPostExportIsAnimated] = useState(false);
 
   // ---------------- STATIC STICKER STATE ----------------
   const STICKER_SIZE = 512;
@@ -131,6 +144,21 @@ export function StickerStudio() {
     setSavedStickers(st);
     setPacks(pk);
   }, []);
+
+  useEffect(() => {
+    if (tabParam === 'animado' || tabParam === 'pacotes' || tabParam === 'estatico') {
+      queueMicrotask(() => setActiveTab(tabParam));
+    }
+  }, [tabParam]);
+
+  useEffect(() => {
+    const currentUrl = postExportData?.previewUrl;
+    return () => {
+      if (currentUrl && currentUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(currentUrl);
+      }
+    };
+  }, [postExportData]);
 
   useEffect(() => {
     let active = true;
@@ -303,12 +331,8 @@ export function StickerStudio() {
 
   // Load pending image from Meme Editor or default Cat Judge sample
   useEffect(() => {
-    const pending =
-      typeof window !== 'undefined'
-        ? sessionStorage.getItem('flowmeme-pending-sticker')
-        : null;
+    const pending = consumePendingStickerImage();
     if (pending) {
-      sessionStorage.removeItem('flowmeme-pending-sticker');
       loadStaticImageFromSrc(pending);
     } else {
       loadStaticImageFromSrc('/templates/cat-judge.jpg');
@@ -436,6 +460,46 @@ export function StickerStudio() {
     setStatusMsg('Recorte restaurado para a imagem original.');
   };
 
+  const triggerBlobDownload = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleSaveExportedBlobToLibrary = async (
+    blob: Blob,
+    name: string,
+    animated: boolean,
+    mimeType: SavedSticker['mimeType'],
+    durationMs?: number
+  ) => {
+    const dataUrl = await new Promise<string>((res) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result as string);
+      fr.readAsDataURL(blob);
+    });
+    const item: SavedSticker = {
+      id: uid(animated ? 'astk' : 'stk'),
+      name: name.trim() || 'Sticker',
+      animated,
+      mimeType,
+      dataUrl,
+      width: STICKER_SIZE,
+      height: STICKER_SIZE,
+      sizeBytes: blob.size,
+      durationMs,
+      createdAt: Date.now(),
+    };
+    await saveSticker(item);
+    await refreshLibrary();
+    setStatusMsg(`Sticker guardado na biblioteca (${formatBytes(blob.size)})!`);
+  };
+
   const handleExportStatic = async (
     format: 'webp' | 'png',
     saveToLib = false
@@ -466,41 +530,61 @@ export function StickerStudio() {
     }
 
     if (saveToLib) {
-      const dataUrl = await new Promise<string>((res) => {
-        const fr = new FileReader();
-        fr.onload = () => res(fr.result as string);
-        fr.readAsDataURL(blob!);
-      });
-      const item: SavedSticker = {
-        id: uid('stk'),
-        name: stickerName.trim() || 'Sticker',
-        animated: false,
-        mimeType: mime,
-        dataUrl,
-        width: STICKER_SIZE,
-        height: STICKER_SIZE,
-        sizeBytes: blob.size,
-        createdAt: Date.now(),
-      };
-      await saveSticker(item);
-      await refreshLibrary();
-      setStatusMsg(
-        `Sticker guardado na biblioteca (${formatBytes(blob.size)})!`
-      );
+      await handleSaveExportedBlobToLibrary(blob, stickerName, false, mime);
       return;
     }
 
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(stickerName || 'sticker')
+    const fileName = `${(stickerName || 'sticker')
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/gi, '-')}.${format}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    triggerBlobDownload(blob, fileName);
+    trackStudioEvent({
+      event: 'sticker_export',
+      route: '/stickers',
+      tool: 'sticker',
+      format,
+    });
+
+    const previewUrl = URL.createObjectURL(blob);
+    setPostExportIsAnimated(false);
+    setPostExportData({
+      kind: 'sticker',
+      title: stickerName || 'Sticker FlowMeme',
+      fileName,
+      mimeType: mime,
+      sizeBytes: blob.size,
+      previewUrl,
+      blob,
+      alreadySavedToLibrary: false,
+    });
     setStatusMsg(`Sticker exportado em ${format.toUpperCase()} (${formatBytes(blob.size)}).`);
+  };
+
+  const handleUseStaticStickerIn = (target: 'meme' | 'video') => {
+    const canvas = staticCanvasRef.current;
+    if (!canvas) return;
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      if (target === 'meme' && stageImageForMeme(dataUrl)) {
+        trackStudioEvent({
+          event: 'studio_transition',
+          route: '/stickers',
+          tool: 'sticker',
+          format: 'meme',
+        });
+        router.push('/editor?from=stickers');
+      } else if (target === 'video' && stageImageForVideo(dataUrl)) {
+        trackStudioEvent({
+          event: 'studio_transition',
+          route: '/stickers',
+          tool: 'sticker',
+          format: 'video',
+        });
+        router.push('/video?from=stickers');
+      }
+    } catch {
+      setErrorMsg('Não foi possível transferir o sticker.');
+    }
   };
 
   // ---------------- ANIMATED STICKER ENGINE ----------------
@@ -601,6 +685,7 @@ export function StickerStudio() {
     }
 
     try {
+      const { parseGIF, decompressFrames } = await import('gifuct-js');
       const buf = await file.arrayBuffer();
       const parsed = parseGIF(buf);
       const decompressed = decompressFrames(parsed, true);
@@ -762,6 +847,7 @@ export function StickerStudio() {
         if (!webpBytes) throw new Error('Erro ao gerar WebP animado.');
         outBlob = new Blob([webpBytes.buffer as ArrayBuffer], { type: 'image/webp' });
       } else {
+        const { GIFEncoder, quantize, applyPalette } = await import('gifenc');
         const gif = GIFEncoder();
         for (let i = 0; i < totalFrames; i++) {
           drawAnimatedFrameAt(ctx, i / totalFrames);
@@ -787,42 +873,42 @@ export function StickerStudio() {
       }
 
       setLastAnimSize(outBlob.size);
+      const mimeType = format === 'webp' ? 'image/webp' : 'image/gif';
 
       if (saveToLib) {
-        const dataUrl = await new Promise<string>((res) => {
-          const fr = new FileReader();
-          fr.onload = () => res(fr.result as string);
-          fr.readAsDataURL(outBlob);
-        });
-        await saveSticker({
-          id: uid('astk'),
-          name: animName.trim() || 'Sticker Animado',
-          animated: true,
-          mimeType: format === 'webp' ? 'image/webp' : 'image/gif',
-          dataUrl,
-          width: STICKER_SIZE,
-          height: STICKER_SIZE,
-          sizeBytes: outBlob.size,
-          durationMs: effectiveDurationMs,
-          createdAt: Date.now(),
-        });
-        await refreshLibrary();
-        setStatusMsg(
-          `Sticker animado guardado na biblioteca (${formatBytes(outBlob.size)})!`
+        await handleSaveExportedBlobToLibrary(
+          outBlob,
+          animName || 'Sticker Animado',
+          true,
+          mimeType,
+          effectiveDurationMs
         );
         return;
       }
 
-      const url = URL.createObjectURL(outBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${(animName || 'sticker-animado')
+      const fileName = `${(animName || 'sticker-animado')
         .toLowerCase()
         .replace(/[^a-z0-9-_]+/gi, '-')}.${format}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerBlobDownload(outBlob, fileName);
+      trackStudioEvent({
+        event: 'sticker_export',
+        route: '/stickers',
+        tool: 'sticker',
+        format: `animated-${format}`,
+      });
+
+      const previewUrl = URL.createObjectURL(outBlob);
+      setPostExportIsAnimated(true);
+      setPostExportData({
+        kind: 'sticker',
+        title: animName || 'Sticker Animado',
+        fileName,
+        mimeType,
+        sizeBytes: outBlob.size,
+        previewUrl,
+        blob: outBlob,
+        alreadySavedToLibrary: false,
+      });
       setStatusMsg(
         `Sticker animado exportado em ${format.toUpperCase()} (${formatBytes(outBlob.size)}).`
       );
@@ -887,6 +973,7 @@ export function StickerStudio() {
       return;
     }
 
+    const JSZip = (await import('jszip')).default;
     const zip = new JSZip();
     const manifestMeta = {
       name: pack.name,
@@ -1329,6 +1416,15 @@ export function StickerStudio() {
                   <span>Guardar</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => handleUseStaticStickerIn('meme')}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[38px]"
+              >
+                <ImagePlus className="h-3.5 w-3.5 text-orange-500" />
+                <span>Usar este Sticker num Meme</span>
+              </button>
             </div>
           </section>
 
@@ -1890,6 +1986,15 @@ export function StickerStudio() {
                         </div>
                         <button
                           type="button"
+                          aria-label={`Usar sticker ${stk.name} em meme`}
+                          onClick={() => router.push(`/editor?sticker=${stk.id}`)}
+                          title="Usar no editor de memes"
+                          className="p-1.5 text-slate-500 hover:text-orange-600"
+                        >
+                          <ImagePlus className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           aria-label={`Eliminar sticker ${stk.name}`}
                           onClick={() =>
                             setDeleteTarget({
@@ -1912,7 +2017,65 @@ export function StickerStudio() {
         </div>
       )}
 
-      <AdSlot slotName="stickers-bottom" />
+      <PostExportModal
+        data={postExportData}
+        onClose={() => setPostExportData(null)}
+        onDownloadAgain={() => {
+          if (postExportData) {
+            triggerBlobDownload(postExportData.blob, postExportData.fileName);
+          }
+        }}
+        onCreateAnother={() => {
+          setPostExportData(null);
+          if (!postExportIsAnimated) resetCutout();
+        }}
+        onSaveStickerToLibrary={
+          postExportData && !postExportData.alreadySavedToLibrary
+            ? async () => {
+                const normalizedMime: SavedSticker['mimeType'] =
+                  postExportData.mimeType === 'image/png'
+                    ? 'image/png'
+                    : postExportData.mimeType === 'image/gif'
+                    ? 'image/gif'
+                    : 'image/webp';
+                await handleSaveExportedBlobToLibrary(
+                  postExportData.blob,
+                  postExportData.title,
+                  postExportIsAnimated,
+                  normalizedMime
+                );
+                setPostExportData((prev) =>
+                  prev ? { ...prev, alreadySavedToLibrary: true } : null
+                );
+              }
+            : undefined
+        }
+        onPrimaryCrossAction={() => {
+          const data = postExportData;
+          setPostExportData(null);
+          if (!postExportIsAnimated) {
+            handleUseStaticStickerIn('meme');
+          } else if (data) {
+            const fr = new FileReader();
+            fr.onload = () => {
+              if (stageImageForMeme(fr.result as string)) {
+                router.push('/editor?from=stickers');
+              }
+            };
+            fr.readAsDataURL(data.blob);
+          }
+        }}
+        primaryCrossLabel="Usar no editor de memes"
+        onSecondaryCrossAction={() => {
+          setPostExportData(null);
+          if (!postExportIsAnimated) {
+            handleUseStaticStickerIn('video');
+          } else {
+            router.push('/video');
+          }
+        }}
+        secondaryCrossLabel="Criar vídeo curto"
+      />
 
       <ConfirmDialog
         open={!!deleteTarget}

@@ -20,6 +20,7 @@ import {
   deleteSticker,
   getFavoriteIds,
   getRecentTemplateIds,
+  getTemplateUsageCounts,
   listProjects,
   listStickers,
   toggleFavoriteId,
@@ -29,6 +30,7 @@ import type { MemeProject, SavedSticker, TemplateCategory } from '@/types/flowme
 import { TemplatePreviewCard } from '@/components/TemplatePreviewCard';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { AdSlot } from '@/components/AdSlot';
+import { SponsoredCollectionBanner } from '@/components/SponsoredCollectionBanner';
 
 type LibraryTab = 'modelos' | 'favoritos' | 'stickers' | 'history' | 'sons';
 
@@ -44,6 +46,7 @@ export function ContentLibrary() {
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const [projects, setProjects] = useState<MemeProject[]>([]);
   const [stickers, setStickers] = useState<SavedSticker[]>([]);
+  const [usageCounts, setUsageCounts] = useState<Record<string, number>>({});
 
   const [deleteTarget, setDeleteTarget] = useState<{
     kind: 'project' | 'sticker';
@@ -52,16 +55,18 @@ export function ContentLibrary() {
   } | null>(null);
 
   const loadLocal = async () => {
-    const [favs, recents, projs, stks] = await Promise.all([
+    const [favs, recents, projs, stks, counts] = await Promise.all([
       getFavoriteIds(),
       getRecentTemplateIds(),
       listProjects(),
       listStickers(),
+      getTemplateUsageCounts(),
     ]);
     setFavorites(favs);
     setRecentIds(recents);
     setProjects(projs);
     setStickers(stks);
+    setUsageCounts(counts);
   };
 
   useEffect(() => {
@@ -71,12 +76,14 @@ export function ContentLibrary() {
       getRecentTemplateIds(),
       listProjects(),
       listStickers(),
-    ]).then(([favs, recents, projs, stks]) => {
+      getTemplateUsageCounts(),
+    ]).then(([favs, recents, projs, stks, counts]) => {
       if (!active) return;
       setFavorites(favs);
       setRecentIds(recents);
       setProjects(projs);
       setStickers(stks);
+      setUsageCounts(counts);
     });
     return () => {
       active = false;
@@ -108,9 +115,13 @@ export function ContentLibrary() {
       !q ||
       t.title.toLowerCase().includes(q) ||
       t.description.toLowerCase().includes(q) ||
-      t.category.toLowerCase().includes(q);
+      t.category.toLowerCase().includes(q) ||
+      t.tags.some((tag) => tag.toLowerCase().includes(q));
     return matchCat && matchSearch;
   });
+
+  const firstGroup = filteredTemplates.slice(0, 6);
+  const secondGroup = filteredTemplates.slice(6);
 
   const favoriteTemplates = MEME_TEMPLATES.filter((t) =>
     favorites.includes(t.id)
@@ -191,7 +202,7 @@ export function ContentLibrary() {
 
       {/* TAB: MODELOS */}
       {activeTab === 'modelos' && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {/* Categories Filter */}
           <div className="flex flex-wrap gap-2">
             <button
@@ -221,12 +232,24 @@ export function ContentLibrary() {
             ))}
           </div>
 
+          <SponsoredCollectionBanner
+            category={selectedCategory === 'Todas' ? undefined : selectedCategory}
+          />
+
           {selectedCategory === 'Angola' && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-              <strong className="text-slate-900 dark:text-white">
-                Categoria Angola:
-              </strong>{' '}
-              modelos originais inspirados no quotidiano, humor e expressões culturais angolanas e lusófonas.
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <strong className="text-slate-900 dark:text-white">
+                  Categoria Angola:
+                </strong>{' '}
+                modelos originais inspirados no quotidiano, humor e expressões culturais angolanas e lusófonas.
+              </div>
+              <Link
+                href="/memes/angola"
+                className="text-xs font-semibold text-orange-600 dark:text-orange-400 hover:underline whitespace-nowrap"
+              >
+                Ver guia Angola
+              </Link>
             </div>
           )}
 
@@ -235,15 +258,38 @@ export function ContentLibrary() {
               Nenhum modelo encontrado para a pesquisa actual.
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredTemplates.map((tpl) => (
-                <TemplatePreviewCard
-                  key={tpl.id}
-                  template={tpl}
-                  isFavorite={favorites.includes(tpl.id)}
-                  onToggleFavorite={handleToggleFav}
-                />
-              ))}
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {firstGroup.map((tpl) => (
+                  <TemplatePreviewCard
+                    key={tpl.id}
+                    template={tpl}
+                    isFavorite={favorites.includes(tpl.id)}
+                    onToggleFavorite={handleToggleFav}
+                    usageCount={usageCounts[tpl.id]}
+                    showModelPageLink
+                  />
+                ))}
+              </div>
+
+              {secondGroup.length > 0 && (
+                <>
+                  <AdSlot position="library-infeed" />
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {secondGroup.map((tpl) => (
+                      <TemplatePreviewCard
+                        key={tpl.id}
+                        template={tpl}
+                        isFavorite={favorites.includes(tpl.id)}
+                        onToggleFavorite={handleToggleFav}
+                        usageCount={usageCounts[tpl.id]}
+                        showModelPageLink
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -269,6 +315,8 @@ export function ContentLibrary() {
                   template={tpl}
                   isFavorite={true}
                   onToggleFavorite={handleToggleFav}
+                  usageCount={usageCounts[tpl.id]}
+                  showModelPageLink
                 />
               ))}
             </div>
@@ -292,11 +340,11 @@ export function ContentLibrary() {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {stickers.map((stk) => (
                 <article
                   key={stk.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col gap-2"
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col gap-2.5"
                 >
                   <div className="aspect-square rounded-xl checkerboard-bg p-2">
                     <img
@@ -329,6 +377,20 @@ export function ContentLibrary() {
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Link
+                      href={`/editor?sticker=${encodeURIComponent(stk.id)}`}
+                      className="inline-flex items-center justify-center rounded-lg bg-slate-900 dark:bg-slate-800 px-2 py-2 text-[11px] font-semibold text-white hover:bg-orange-600 transition-colors"
+                    >
+                      Usar em Meme
+                    </Link>
+                    <Link
+                      href={`/video?sticker=${encodeURIComponent(stk.id)}`}
+                      className="inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-orange-500 transition-colors"
+                    >
+                      Usar em Vídeo
+                    </Link>
+                  </div>
                 </article>
               ))}
             </div>
@@ -351,6 +413,7 @@ export function ContentLibrary() {
                     template={tpl}
                     isFavorite={favorites.includes(tpl.id)}
                     onToggleFavorite={handleToggleFav}
+                    usageCount={usageCounts[tpl.id]}
                   />
                 ))}
               </div>
@@ -462,8 +525,6 @@ export function ContentLibrary() {
           ))}
         </div>
       )}
-
-      <AdSlot slotName="library-bottom" />
 
       <ConfirmDialog
         open={!!deleteTarget}

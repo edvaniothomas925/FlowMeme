@@ -1,5 +1,33 @@
-import type { EmojiLayer, MemeLayer, ShapeLayer, TextLayer } from '../types/flowmeme';
+import type {
+  EmojiLayer,
+  ImageLayer,
+  MemeLayer,
+  ShapeLayer,
+  TextLayer,
+} from '../types/flowmeme';
 import { wrapCanvasText } from './canvas-math';
+
+const layerImageCache = new Map<string, HTMLImageElement>();
+
+export function preloadLayerImage(
+  src: string,
+  onLoad?: () => void
+): HTMLImageElement | null {
+  if (typeof Image === 'undefined' || !src) return null;
+  const cached = layerImageCache.get(src);
+  if (cached) {
+    if (cached.complete && cached.naturalWidth > 0) return cached;
+    return cached;
+  }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    onLoad?.();
+  };
+  img.src = src;
+  layerImageCache.set(src, img);
+  return img;
+}
 
 export function drawTextLayer(ctx: CanvasRenderingContext2D, layer: TextLayer) {
   ctx.save();
@@ -73,6 +101,28 @@ export function drawEmojiLayer(ctx: CanvasRenderingContext2D, layer: EmojiLayer)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(layer.emoji, 0, 4);
+  ctx.restore();
+}
+
+export function drawImageLayer(
+  ctx: CanvasRenderingContext2D,
+  layer: ImageLayer,
+  onLoad?: () => void
+) {
+  const img = preloadLayerImage(layer.src, onLoad);
+  if (!img || !img.complete || img.naturalWidth <= 0) return;
+
+  ctx.save();
+  ctx.globalAlpha = layer.opacity;
+  ctx.translate(layer.x, layer.y);
+  ctx.rotate((layer.rotation * Math.PI) / 180);
+  ctx.drawImage(
+    img,
+    -layer.width / 2,
+    -layer.height / 2,
+    layer.width,
+    layer.height
+  );
   ctx.restore();
 }
 
@@ -162,11 +212,16 @@ export function drawShapeLayer(ctx: CanvasRenderingContext2D, layer: ShapeLayer)
   ctx.restore();
 }
 
-export function drawMemeLayer(ctx: CanvasRenderingContext2D, layer: MemeLayer) {
+export function drawMemeLayer(
+  ctx: CanvasRenderingContext2D,
+  layer: MemeLayer,
+  onAsyncImageLoad?: () => void
+) {
   if (!layer.visible) return;
   if (layer.type === 'text') drawTextLayer(ctx, layer);
   else if (layer.type === 'emoji') drawEmojiLayer(ctx, layer);
   else if (layer.type === 'shape') drawShapeLayer(ctx, layer);
+  else if (layer.type === 'image') drawImageLayer(ctx, layer, onAsyncImageLoad);
 }
 
 export function drawSelectionOverlay(

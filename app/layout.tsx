@@ -6,6 +6,7 @@ import {
 } from 'next/font/google';
 import './globals.css';
 import { AppShell } from '@/components/AppShell';
+import { getSiteBaseUrl } from '@/lib/seo-data';
 
 const bricolage = Bricolage_Grotesque({
   subsets: ['latin'],
@@ -28,6 +29,8 @@ const jetbrains = JetBrains_Mono({
   display: 'swap',
 });
 
+const baseUrl = getSiteBaseUrl();
+
 export const viewport: Viewport = {
   themeColor: '#EA580C',
   width: 'device-width',
@@ -35,9 +38,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'FlowMeme — Cria. Diverte. Partilha.',
+  metadataBase: new URL(baseUrl),
+  title: 'FlowMeme — Criar Memes, Stickers WhatsApp e Vídeos Curtos Grátis',
   description:
-    'Ferramenta gratuita e privada para criar memes, stickers estáticos e animados, e vídeos curtos com som no teu navegador.',
+    'Ferramenta online gratuita e privada para criar memes personalizados, stickers estáticos e animados para WhatsApp (512×512) e vídeos curtos com voz e som.',
+  alternates: {
+    canonical: '/',
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -52,13 +59,41 @@ export const metadata: Metadata = {
     description:
       'Estúdio criativo gratuito para memes, stickers para WhatsApp e vídeos curtos com som.',
     type: 'website',
+    locale: 'pt_AO',
+    siteName: 'FlowMeme',
+    images: [
+      {
+        url: '/pwa-512x512.png',
+        width: 512,
+        height: 512,
+        alt: 'FlowMeme — Estúdio Criativo',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'FlowMeme — Cria. Diverte. Partilha.',
     description:
       'Estúdio criativo gratuito para memes, stickers para WhatsApp e vídeos curtos com som.',
+    images: ['/pwa-512x512.png'],
   },
+};
+
+const WEB_APP_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'FlowMeme',
+  url: baseUrl,
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Web, Android, iOS',
+  inLanguage: 'pt',
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
+  description:
+    'Criador gratuito de memes, stickers para WhatsApp e vídeos curtos com som directamente no navegador.',
 };
 
 export default function RootLayout({
@@ -72,10 +107,11 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${bricolage.variable} ${jakarta.variable} ${jetbrains.variable}`}
     >
-      <head>
-        <meta name="monetag" content="5e047416da042e0b88149111ecc082a0" />
-      </head>
       <body className="antialiased" suppressHydrationWarning>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(WEB_APP_JSON_LD) }}
+        />
         <AppShell>{children}</AppShell>
       </body>
     </html>

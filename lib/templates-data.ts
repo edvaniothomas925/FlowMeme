@@ -1,16 +1,19 @@
 import type { MemeTemplate, TemplateCategory } from '../types/flowmeme';
 
 export const TEMPLATE_CATEGORIES: TemplateCategory[] = [
-  'Humor',
-  'Reacções',
-  'Amor',
-  'Amizade',
+  'Angola',
+  'Futebol',
+  'Relacionamentos',
+  'Fim do mês',
   'Trabalho',
   'Escola',
-  'Tecnologia',
-  'Negócios',
-  'Angola',
+  'Humor',
+  'Reacções',
+  'Animais',
   'Tendências',
+  'Negócios',
+  'Tecnologia',
+  'Amizade',
 ];
 
 function makeBaseTextLayer(
@@ -45,9 +48,11 @@ function makeBaseTextLayer(
 export const MEME_TEMPLATES: MemeTemplate[] = [
   {
     id: 'shocked-office',
+    slug: 'choque-no-escritorio',
     title: 'Choque no Escritório',
     category: 'Trabalho',
     description: 'Quando abres o e-mail às 17h58 de sexta-feira.',
+    tags: ['trabalho', 'escritório', 'sexta-feira', 'cliente'],
     imageUrl: '/templates/shocked-office.jpg',
     width: 1080,
     height: 810,
@@ -59,9 +64,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'cat-judge',
+    slug: 'gato-juiz',
     title: 'Gato Juiz',
-    category: 'Reacções',
+    category: 'Animais',
     description: 'Olhar desconfiado para aquela desculpa repetida.',
+    tags: ['gato', 'animais', 'desconfiado', 'reacção'],
     imageUrl: '/templates/cat-judge.jpg',
     width: 1080,
     height: 1080,
@@ -73,9 +80,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'thinking-strategy',
+    slug: 'estrategia-genial',
     title: 'Estratégia Genial',
     category: 'Humor',
     description: 'Aquele plano infalível que só faz sentido na tua cabeça.',
+    tags: ['estratégia', 'humor', 'plano', 'salário'],
     imageUrl: '/templates/thinking-strategy.jpg',
     width: 1080,
     height: 810,
@@ -87,9 +96,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'chill-victory',
+    slug: 'paz-absoluta',
     title: 'Paz Absoluta',
     category: 'Amizade',
     description: 'Tudo a arder à volta, mas tu já entregaste a tua parte.',
+    tags: ['amizade', 'paz', 'grupo', 'calma'],
     imageUrl: '/templates/chill-victory.jpg',
     width: 1080,
     height: 810,
@@ -101,9 +112,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'two-choices',
+    slug: 'dois-botoes',
     title: 'Dois Botões',
     category: 'Tecnologia',
     description: 'O dilema impossível entre duas decisões críticas.',
+    tags: ['tecnologia', 'decisão', 'botões', 'dilema'],
     imageUrl: '/templates/two-choices.jpg',
     width: 1080,
     height: 810,
@@ -115,9 +128,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'street-hustle',
+    slug: 'negocio-em-alta',
     title: 'Negócio em Alta',
     category: 'Negócios',
     description: 'Alegria pura quando entra a primeira encomenda do dia.',
+    tags: ['negócios', 'vendas', 'encomenda', 'luanda'],
     imageUrl: '/templates/street-hustle.jpg',
     width: 1080,
     height: 810,
@@ -129,9 +144,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'angola-kumbu',
+    slug: 'fim-de-mes-sem-kumbu',
     title: 'Fim de Mês Sem Kumbu',
     category: 'Angola',
     description: 'Cartão clássico de humor angolano para o grupo da família e amigos.',
+    tags: ['angola', 'kumbu', 'fim do mês', 'luanda'],
     panelLayout: {
       kind: 'angola-card',
       accentColor: '#DC2626',
@@ -150,9 +167,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'angola-luz',
+    slug: 'quando-a-luz-vai-embora',
     title: 'Quando a Luz Vai Embora',
     category: 'Angola',
     description: 'Bateria a 3%, sem gerador e o jogo nos descontos.',
+    tags: ['angola', 'energia', 'bateria', 'última hora'],
     panelLayout: {
       kind: 'breaking-news',
       accentColor: '#EA580C',
@@ -162,15 +181,111 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
     width: 1280,
     height: 720,
     defaultLayers: [
-      makeBaseTextLayer('ÚLTIMA HORA: A LUZ FOI EMBORA', 140, 52),
-      makeBaseTextLayer('COM 2% DE BATERIA NO TELEMÓVEL', 580, 46),
+      makeBaseTextLayer('ÚLTIMA HORA: A LUZ FOI EMBORA', 140, 52, { x: 640 }),
+      makeBaseTextLayer('COM 2% DE BATERIA NO TELEMÓVEL', 580, 46, { x: 640 }),
+    ],
+  },
+  {
+    id: 'fim-mes-extrato',
+    slug: 'saldo-bancario-dia-25',
+    title: 'Saldo no Dia 25',
+    category: 'Fim do mês',
+    description: 'A contagem decrescente até cair o próximo salário na conta.',
+    tags: ['fim do mês', 'salário', 'saldo', 'contas'],
+    panelLayout: {
+      kind: 'payday-card',
+      accentColor: '#EA580C',
+      secondaryColor: '#09090B',
+      labels: ['DIA 01', 'DIA 25'],
+    },
+    width: 1080,
+    height: 1080,
+    defaultLayers: [
+      makeBaseTextLayer('A ABRIR A APP DO BANCO NO DIA 25', 110, 48, {
+        color: '#FDE047',
+      }),
+      makeBaseTextLayer('SÓ PARA CONFIRMAR SE O ZERO CONTINUA LÁ', 955, 44),
+    ],
+  },
+  {
+    id: 'futebol-descontos',
+    slug: 'golo-nos-descontos',
+    title: 'Golo nos Descontos',
+    category: 'Futebol',
+    description: 'Placar dramático para zoar os rivais depois do apito final.',
+    tags: ['futebol', 'girabola', 'champions', 'golo', 'rival'],
+    panelLayout: {
+      kind: 'football-card',
+      accentColor: '#16A34A',
+      secondaryColor: '#052E16',
+      labels: ['MINUTO 90+4', 'PLACAR FINAL'],
+    },
+    width: 1080,
+    height: 1080,
+    defaultLayers: [
+      makeBaseTextLayer('O ÁRBITRO DEU MAIS 8 MINUTOS', 110, 50, {
+        color: '#86EFAC',
+      }),
+      makeBaseTextLayer('O GRUPO DE FUTEBOL AGORA MESMO', 960, 46),
+    ],
+  },
+  {
+    id: 'futebol-var',
+    slug: 'revisao-do-var',
+    title: 'A Esperar pelo VAR',
+    category: 'Futebol',
+    description: 'Aquele silêncio tenso antes do árbitro validar ou anular o golo.',
+    tags: ['futebol', 'var', 'árbitro', 'reacção'],
+    imageUrl: '/templates/shocked-office.jpg',
+    width: 1080,
+    height: 810,
+    defaultLayers: [
+      makeBaseTextLayer('EU A FESTEJAR O GOLO', 85, 52),
+      makeBaseTextLayer('O VAR A CHAMAR O ÁRBITRO', 725, 52, { color: '#FACC15' }),
+    ],
+  },
+  {
+    id: 'amor-mensagem',
+    slug: 'visto-as-22h',
+    title: 'Visto às 22h',
+    category: 'Relacionamentos',
+    description: 'Para aquela mensagem lida que nunca mais teve resposta.',
+    tags: ['relacionamentos', 'amor', 'whatsapp', 'visto'],
+    panelLayout: {
+      kind: 'brain-levels',
+      accentColor: '#E11D48',
+      secondaryColor: '#1F2937',
+      labels: ['ENVIOU', 'LEU', 'ONLINE...', 'NÃO RESPONDEU'],
+    },
+    width: 1080,
+    height: 1080,
+    defaultLayers: [
+      makeBaseTextLayer('DISSE "JÁ TE RESPONDO"', 110, 52, { color: '#FDA4AF' }),
+      makeBaseTextLayer('PASSARAM 3 ESTAÇÕES DO ANO', 960, 48),
+    ],
+  },
+  {
+    id: 'relacionamento-ciume',
+    slug: 'quem-curtiu-a-foto',
+    title: 'Investigação no Perfil',
+    category: 'Relacionamentos',
+    description: 'Quando aparece um comentário suspeito e começa o interrogatório.',
+    tags: ['relacionamentos', 'namoro', 'ciúme', 'casal'],
+    imageUrl: '/templates/cat-judge.jpg',
+    width: 1080,
+    height: 1080,
+    defaultLayers: [
+      makeBaseTextLayer('"É SÓ UMA COLEGA DA FACULDADE"', 95, 48),
+      makeBaseTextLayer('EU A VER OS LIKES DE 2021', 975, 48, { color: '#FDA4AF' }),
     ],
   },
   {
     id: 'comparacao-dupla',
+    slug: 'comparacao-a-vs-b',
     title: 'Comparação A vs B',
     category: 'Tendências',
     description: 'Formato clássico de dois painéis para comparar escolhas.',
+    tags: ['tendências', 'comparação', 'sim', 'não'],
     panelLayout: {
       kind: 'split-vertical',
       accentColor: '#F97316',
@@ -194,9 +309,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'expectativa-realidade',
+    slug: 'expectativa-vs-realidade',
     title: 'Expectativa vs Realidade',
     category: 'Escola',
     description: 'Dois blocos lado a lado para mostrar a diferença entre planos e prática.',
+    tags: ['escola', 'faculdade', 'provas', 'estudo'],
     panelLayout: {
       kind: 'split-horizontal',
       accentColor: '#0EA5E9',
@@ -218,9 +335,11 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
   },
   {
     id: 'grafico-negocios',
+    slug: 'negocio-a-subir',
     title: 'Negócio a Subir',
     category: 'Negócios',
     description: 'Gráfico ascendente para vitórias, vendas ou ironias financeiras.',
+    tags: ['negócios', 'vendas', 'gráfico', 'crescimento'],
     panelLayout: {
       kind: 'chart-up',
       accentColor: '#16A34A',
@@ -235,24 +354,27 @@ export const MEME_TEMPLATES: MemeTemplate[] = [
     ],
   },
   {
-    id: 'amor-mensagem',
-    title: 'Visto às 22h',
-    category: 'Amor',
-    description: 'Para aquela mensagem lida que nunca mais teve resposta.',
-    panelLayout: {
-      kind: 'brain-levels',
-      accentColor: '#E11D48',
-      secondaryColor: '#1F2937',
-      labels: ['ENVIOU', 'LEU', 'ONLINE...', 'NÃO RESPONDEU'],
-    },
+    id: 'reacao-segunda',
+    slug: 'reuniao-segunda-8h',
+    title: 'Reunião às 8h de Segunda',
+    category: 'Reacções',
+    description: 'Para reagir a reuniões que podiam perfeitamente ser uma mensagem.',
+    tags: ['reacções', 'segunda-feira', 'reunião', 'trabalho'],
+    imageUrl: '/templates/chill-victory.jpg',
     width: 1080,
-    height: 1080,
+    height: 810,
     defaultLayers: [
-      makeBaseTextLayer('DISSE "JÁ TE RESPONDO"', 110, 52, { color: '#FDA4AF' }),
-      makeBaseTextLayer('PASSARAM 3 ESTAÇÕES DO ANO', 960, 48),
+      makeBaseTextLayer('CHAMADA DE 1 HORA ÀS 8H', 85, 50),
+      makeBaseTextLayer('PARA DIZER "VAMOS ALINHAR DEPOIS"', 725, 44),
     ],
   },
 ];
+
+export function getTemplateByIdOrSlug(idOrSlug: string): MemeTemplate | undefined {
+  return MEME_TEMPLATES.find(
+    (t) => t.id === idOrSlug || t.slug === idOrSlug
+  );
+}
 
 /**
  * Generates a crisp local PNG/Canvas image for vector/panel templates
@@ -277,7 +399,6 @@ export function renderPanelTemplateToDataUrl(template: MemeTemplate): string {
   ctx.fillRect(0, 0, w, h);
 
   if (kind === 'split-vertical') {
-    // Top row & Bottom row
     ctx.fillStyle = '#1E293B';
     ctx.fillRect(0, 0, w / 2, h / 2);
     ctx.fillStyle = '#0F172A';
@@ -329,7 +450,6 @@ export function renderPanelTemplateToDataUrl(template: MemeTemplate): string {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle broadcast grid
     ctx.strokeStyle = 'rgba(255,255,255,0.06)';
     ctx.lineWidth = 2;
     for (let x = 0; x < w; x += 64) {
@@ -339,7 +459,6 @@ export function renderPanelTemplateToDataUrl(template: MemeTemplate): string {
       ctx.stroke();
     }
 
-    // Bottom ticker bar
     ctx.fillStyle = accentColor;
     ctx.fillRect(0, h - 120, w, 120);
     ctx.fillStyle = '#FFFFFF';
@@ -348,7 +467,6 @@ export function renderPanelTemplateToDataUrl(template: MemeTemplate): string {
     ctx.textBaseline = 'middle';
     ctx.fillText(labels[0] || 'ÚLTIMA HORA', w / 2, h - 60);
 
-    // Badge top-center-left inside safe 4:3 zone
     ctx.fillStyle = '#DC2626';
     ctx.fillRect(w / 2 - 200, 42, 400, 56);
     ctx.fillStyle = '#FFFFFF';
@@ -365,7 +483,6 @@ export function renderPanelTemplateToDataUrl(template: MemeTemplate): string {
       ctx.lineTo(w - 60, y);
       ctx.stroke();
     }
-    // Upward line
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 18;
     ctx.lineCap = 'round';
@@ -378,7 +495,6 @@ export function renderPanelTemplateToDataUrl(template: MemeTemplate): string {
     ctx.lineTo(960, 170);
     ctx.stroke();
 
-    // Arrowhead
     ctx.fillStyle = accentColor;
     ctx.beginPath();
     ctx.moveTo(980, 145);
@@ -394,7 +510,6 @@ export function renderPanelTemplateToDataUrl(template: MemeTemplate): string {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Flag-inspired warm horizontal stripe accents
     ctx.fillStyle = accentColor;
     ctx.fillRect(0, h / 2 - 22, w, 22);
     ctx.fillStyle = '#09090B';
@@ -410,6 +525,55 @@ export function renderPanelTemplateToDataUrl(template: MemeTemplate): string {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('AO', w / 2, h / 2 + 4);
+  } else if (kind === 'football-card') {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, secondaryColor);
+    grad.addColorStop(1, '#0F172A');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Pitch lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(80, 160, w - 160, h - 320);
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 160);
+    ctx.lineTo(w / 2, h - 160);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 110, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.roundRect(w / 2 - 210, h / 2 - 54, 420, 108, 22);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 50px Impact, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labels[0] || '90+4 MIN', w / 2, h / 2 + 2);
+  } else if (kind === 'payday-card') {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#09090B');
+    grad.addColorStop(1, '#1E293B');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Falling bar chart from Dia 01 to Dia 25
+    ctx.fillStyle = '#16A34A';
+    ctx.fillRect(190, 260, 140, 480);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(470, 480, 140, 260);
+    ctx.fillStyle = '#DC2626';
+    ctx.fillRect(750, 690, 140, 50);
+
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = '800 34px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(labels[0] || 'DIA 01', 260, 795);
+    ctx.fillText('DIA 15', 540, 795);
+    ctx.fillText(labels[1] || 'DIA 25', 820, 795);
   } else if (kind === 'brain-levels') {
     const rowH = h / 4;
     const colors = ['#1E293B', '#334155', '#4C1D95', '#881337'];

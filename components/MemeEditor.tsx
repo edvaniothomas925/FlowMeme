@@ -27,14 +27,17 @@ import {
   ZoomOut,
   ArrowUp,
   ArrowDown,
+  Film,
   X,
 } from 'lucide-react';
 import type {
   AspectPreset,
   EmojiLayer,
   ExportFormat,
+  ImageLayer,
   MemeLayer,
   MemeProject,
+  SavedSticker,
   ShapeKind,
   ShapeLayer,
   TemplateCategory,
@@ -51,18 +54,34 @@ import {
   validateRemoteImageUrl,
   type HistoryState,
 } from '@/lib/canvas-math';
-import { drawMemeLayer, drawSelectionOverlay } from '@/lib/canvas-render';
 import {
+  drawMemeLayer,
+  drawSelectionOverlay,
+  preloadLayerImage,
+} from '@/lib/canvas-render';
+import {
+  getTemplateByIdOrSlug,
   MEME_TEMPLATES,
   renderPanelTemplateToDataUrl,
   TEMPLATE_CATEGORIES,
 } from '@/lib/templates-data';
 import {
   getProject,
+  getSticker,
+  listStickers,
   recordRecentTemplateId,
   saveProject,
 } from '@/lib/storage';
-import { AdSlot } from '@/components/AdSlot';
+import {
+  consumePendingMemeImage,
+  stageImageForSticker,
+  stageImageForVideo,
+} from '@/lib/studio-bridge';
+import { trackStudioEvent } from '@/lib/analytics';
+import {
+  PostExportModal,
+  type PostExportData,
+} from '@/components/PostExportModal';
 
 const FONT_OPTIONS = [
   { label: 'Impact (Clássica)', value: 'Impact' },
@@ -102,6 +121,7 @@ export function MemeEditor() {
   const router = useRouter();
   const templateParam = searchParams.get('template');
   const projectParam = searchParams.get('project');
+  const stickerParam = searchParams.get('sticker');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImageRef = useRef<HTMLImageElement | null>(null);
@@ -180,12 +200,14 @@ export function MemeEditor() {
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
 
-  // Export modal
+  // Export modal & Post-Export completion flow
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('png');
   const [exportQuality, setExportQuality] = useState(92);
   const [exportScale, setExportScale] = useState<number>(1);
   const [isExporting, setIsExporting] = useState(false);
+  const [postExportData, setPostExportData] = useState<PostExportData | null>(null);
+  const [savedStickers, setSavedStickers] = useState<SavedSticker[]>([]);
 
   // Templates filter inside editor
   const [templateSearch, setTemplateSearch] = useState('');
@@ -219,7 +241,28 @@ export function MemeEditor() {
     [layers, commitLayers]
   );
 
-  // Load initial template or saved project from query params
+  // Load saved stickers for Elements panel
+  useEffect(() => {
+    let active = true;
+    listStickers().then((items) => {
+      if (active) setSavedStickers(items);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Cleanup preview ObjectURL when PostExportModal closes/changes
+  useEffect(() => {
+    const currentUrl = postExportData?.previewUrl;
+    return () => {
+      if (currentUrl && currentUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(currentUrl);
+      }
+    };
+  }, [postExportData]);
+
+  // Load initial template, saved project, sticker overlay, or studio handoff
   useEffect(() => {
     let cancelled = false;
 
@@ -239,8 +282,41 @@ export function MemeEditor() {
         }
       }
 
+      const pendingImage = consumePendingMemeImage();
+      if (pendingImage && !cancelled) {
+        const topLayer: TextLayer = {
+          id: uid('txt'),
+          type: 'text',
+          text: 'LEGENDA DO TOPO',
+          x: 540,
+          y: 110,
+          width: 900,
+          height: 90,
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          fontFamily: 'Impact',
+          fontSize: 56,
+          fontWeight: '900',
+          color: '#FFFFFF',
+          strokeColor: '#000000',
+          strokeWidth: 7,
+          shadowBlur: 4,
+          align: 'center',
+          uppercase: true,
+        };
+        setTitle('Meme do Estúdio');
+        setCanvasWidth(1080);
+        setCanvasHeight(1080);
+        setImageSrc(pendingImage);
+        setHistory(createHistory([topLayer]));
+        setSelectedId(topLayer.id);
+        setStatusMessage('Imagem recebida para criar meme.');
+        return;
+      }
+
       if (templateParam) {
-        const tpl = MEME_TEMPLATES.find((t) => t.id === templateParam);
+        const tpl = getTemplateByIdOrSlug(templateParam);
         if (tpl && !cancelled) {
           const src = tpl.imageUrl || renderPanelTemplateToDataUrl(tpl);
           const tplLayers: MemeLayer[] = tpl.defaultLayers.map((dl) => ({
@@ -254,12 +330,68 @@ export function MemeEditor() {
           setHistory(createHistory(tplLayers));
           setSelectedId(tplLayers[0]?.id || null);
           recordRecentTemplateId(tpl.id).catch(() => undefined);
+          trackStudioEvent({
+            event: 'template_used',
+            route: '/editor',
+            tool: 'meme',
+            templateId: tpl.id,
+          });
           return;
         }
       }
 
-      // Default: load first popular template if nothing specified so canvas is immediately lively
-      if (!templateParam && !projectParam && !cancelled) {
+      if (stickerParam) {
+        const stk = await getSticker(stickerParam);
+        if (stk && !cancelled) {
+          const stickerLayer: ImageLayer = {
+            id: uid('img'),
+            type: 'image',
+            src: stk.dataUrl,
+            label: stk.name,
+            x: 540,
+            y: 540,
+            width: 360,
+            height: 360,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+          };
+          const captionLayer: TextLayer = {
+            id: uid('txt'),
+            type: 'text',
+            text: 'QUANDO O STICKER VIRAR MEME',
+            x: 540,
+            y: 120,
+            width: 920,
+            height: 90,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            fontFamily: 'Impact',
+            fontSize: 52,
+            fontWeight: '900',
+            color: '#FFFFFF',
+            strokeColor: '#000000',
+            strokeWidth: 7,
+            shadowBlur: 4,
+            align: 'center',
+            uppercase: true,
+          };
+          preloadLayerImage(stk.dataUrl);
+          setTitle(stk.name);
+          setCanvasWidth(1080);
+          setCanvasHeight(1080);
+          setBackgroundColor('#0F172A');
+          setImageSrc('');
+          setHistory(createHistory([stickerLayer, captionLayer]));
+          setSelectedId(stickerLayer.id);
+          setStatusMessage(`Sticker "${stk.name}" adicionado ao canvas.`);
+          return;
+        }
+      }
+
+      // Default: load first popular template if nothing specified
+      if (!templateParam && !projectParam && !stickerParam && !cancelled) {
         const defaultTpl = MEME_TEMPLATES[0];
         if (defaultTpl) {
           const src = defaultTpl.imageUrl || renderPanelTemplateToDataUrl(defaultTpl);
@@ -281,7 +413,7 @@ export function MemeEditor() {
     return () => {
       cancelled = true;
     };
-  }, [templateParam, projectParam]);
+  }, [templateParam, projectParam, stickerParam]);
 
   const drawScene = useCallback(
     (includeSelection = true) => {
@@ -310,7 +442,13 @@ export function MemeEditor() {
 
       const layersToDraw = draftLayers ?? layers;
       for (const layer of layersToDraw) {
-        drawMemeLayer(ctx, layer);
+        drawMemeLayer(ctx, layer, () => {
+          const c = canvasRef.current;
+          if (!c) return;
+          const cCtx = c.getContext('2d');
+          if (!cCtx) return;
+          drawMemeLayer(cCtx, layer);
+        });
       }
 
       if (includeSelection && selectedId) {
@@ -643,6 +781,28 @@ export function MemeEditor() {
     setSelectedId(layer.id);
   };
 
+  const addImageLayer = (src: string, label: string) => {
+    preloadLayerImage(src);
+    const size = Math.min(280, Math.round(Math.min(canvasWidth, canvasHeight) * 0.32));
+    const layer: ImageLayer = {
+      id: uid('img'),
+      type: 'image',
+      src,
+      label,
+      x: Math.round(canvasWidth / 2),
+      y: Math.round(canvasHeight / 2),
+      width: size,
+      height: size,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+    };
+    commitLayers([...layers, layer]);
+    setSelectedId(layer.id);
+    setActiveTab('elementos');
+    setStatusMessage(`Sticker "${label}" adicionado ao meme.`);
+  };
+
   const duplicateLayer = (layer: MemeLayer) => {
     const copy: MemeLayer = {
       ...layer,
@@ -727,10 +887,34 @@ export function MemeEditor() {
     return out;
   };
 
+  const triggerBlobDownload = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const handleExportDownload = async (shareInstead = false) => {
     setIsExporting(true);
     setErrorMessage(null);
     try {
+      // Ensure any ImageLayer stickers are loaded before offscreen render
+      await Promise.all(
+        layers
+          .filter((l): l is ImageLayer => l.type === 'image' && l.visible)
+          .map(
+            (l) =>
+              new Promise<void>((resolve) => {
+                const img = preloadLayerImage(l.src, () => resolve());
+                if (!img || img.complete) resolve();
+              })
+          )
+      );
+
       const outCanvas = renderExportCanvas();
       const mime =
         exportFormat === 'png'
@@ -766,20 +950,36 @@ export function MemeEditor() {
             files: [file],
             title: title || 'FlowMeme',
           });
+          trackStudioEvent({
+            event: 'share_click',
+            route: '/editor',
+            tool: 'meme',
+            format: ext,
+          });
           setShowExportModal(false);
           setStatusMessage('Partilhado com sucesso!');
           return;
         }
       }
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerBlobDownload(blob, fileName);
+      trackStudioEvent({
+        event: 'meme_export',
+        route: '/editor',
+        tool: 'meme',
+        format: ext,
+      });
+
+      const previewUrl = URL.createObjectURL(blob);
+      setPostExportData({
+        kind: 'meme',
+        title: title || 'Meme FlowMeme',
+        fileName,
+        mimeType: mime,
+        sizeBytes: blob.size,
+        previewUrl,
+        blob,
+      });
       setShowExportModal(false);
       setStatusMessage(`Exportado como ${fileName}`);
     } catch (err) {
@@ -791,13 +991,23 @@ export function MemeEditor() {
     }
   };
 
+  const getComposedPngDataUrl = (): string => {
+    drawScene(false);
+    const dataUrl = canvasRef.current?.toDataURL('image/png') || '';
+    drawScene(true);
+    return dataUrl;
+  };
+
   const handleSendToSticker = () => {
     try {
-      drawScene(false);
-      const dataUrl = canvasRef.current?.toDataURL('image/png') || '';
-      drawScene(true);
-      if (dataUrl) {
-        sessionStorage.setItem('flowmeme-pending-sticker', dataUrl);
+      const dataUrl = getComposedPngDataUrl();
+      if (dataUrl && stageImageForSticker(dataUrl)) {
+        trackStudioEvent({
+          event: 'studio_transition',
+          route: '/editor',
+          tool: 'meme',
+          format: 'sticker',
+        });
         router.push('/stickers');
       }
     } catch {
@@ -805,6 +1015,33 @@ export function MemeEditor() {
         'Não foi possível transferir a imagem por restrições CORS do ficheiro externo.'
       );
     }
+  };
+
+  const handleSendToVideo = () => {
+    try {
+      const dataUrl = getComposedPngDataUrl();
+      if (dataUrl && stageImageForVideo(dataUrl)) {
+        trackStudioEvent({
+          event: 'studio_transition',
+          route: '/editor',
+          tool: 'meme',
+          format: 'video',
+        });
+        router.push('/video?from=editor');
+      }
+    } catch {
+      setErrorMessage(
+        'Não foi possível transferir a imagem por restrições CORS do ficheiro externo.'
+      );
+    }
+  };
+
+  const handleCreateAnotherMeme = () => {
+    setPostExportData(null);
+    setProjectId(uid('meme'));
+    setSelectedId(null);
+    setActiveTab('modelos');
+    setStatusMessage('Pronto para um novo meme! Escolhe um modelo ou carrega uma imagem.');
   };
 
   const handleApplyTemplate = (tplId: string) => {
@@ -917,10 +1154,19 @@ export function MemeEditor() {
           <button
             type="button"
             onClick={handleSendToSticker}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[40px]"
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[40px]"
           >
             <Sparkles className="h-4 w-4 text-orange-500" />
-            <span>Converter em Sticker</span>
+            <span>Virar Sticker</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSendToVideo}
+            className="hidden xl:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[40px]"
+          >
+            <Film className="h-4 w-4 text-orange-500" />
+            <span>Criar Vídeo</span>
           </button>
 
           <button
@@ -1439,11 +1685,101 @@ export function MemeEditor() {
                   </div>
                 </div>
 
+                <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Stickers Guardados ({savedStickers.length})
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => router.push('/stickers')}
+                      className="text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:underline"
+                    >
+                      Criar sticker
+                    </button>
+                  </div>
+                  {savedStickers.length === 0 ? (
+                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      Guarda stickers no Estúdio de Stickers para os inserires aqui por cima dos teus memes.
+                    </p>
+                  ) : (
+                    <div className="mt-2 grid grid-cols-4 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                      {savedStickers.map((stk) => (
+                        <button
+                          key={stk.id}
+                          type="button"
+                          onClick={() => addImageLayer(stk.dataUrl, stk.name)}
+                          title={`Inserir sticker ${stk.name}`}
+                          className="aspect-square rounded-xl border border-slate-200 dark:border-slate-700 p-1 checkerboard-bg hover:border-orange-500 transition-colors"
+                        >
+                          <img
+                            src={stk.dataUrl}
+                            alt={stk.name}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-contain"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {selectedLayer && selectedLayer.type !== 'text' && (
                   <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-3">
                     <h4 className="text-xs font-bold text-slate-800 dark:text-white">
                       Ajustar elemento seleccionado
                     </h4>
+
+                    {selectedLayer.type === 'image' && (
+                      <>
+                        <div>
+                          <div className="flex justify-between text-xs">
+                            <label htmlFor="sticker-layer-size">Tamanho do Sticker</label>
+                            <span className="font-mono-tabular">
+                              {selectedLayer.width}px
+                            </span>
+                          </div>
+                          <input
+                            id="sticker-layer-size"
+                            type="range"
+                            min={64}
+                            max={860}
+                            value={selectedLayer.width}
+                            onChange={(e) => {
+                              const sz = Number(e.target.value);
+                              updateLayerImmediate(selectedLayer.id, {
+                                width: sz,
+                                height: sz,
+                              });
+                            }}
+                            className="mt-1 w-full accent-orange-600"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-xs">
+                            <label htmlFor="sticker-layer-opacity">Opacidade</label>
+                            <span className="font-mono-tabular">
+                              {Math.round(selectedLayer.opacity * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            id="sticker-layer-opacity"
+                            type="range"
+                            min={20}
+                            max={100}
+                            value={Math.round(selectedLayer.opacity * 100)}
+                            onChange={(e) =>
+                              updateLayerImmediate(selectedLayer.id, {
+                                opacity: Number(e.target.value) / 100,
+                              })
+                            }
+                            className="mt-1 w-full accent-orange-600"
+                          />
+                        </div>
+                      </>
+                    )}
 
                     {selectedLayer.type === 'emoji' && (
                       <div>
@@ -1564,6 +1900,8 @@ export function MemeEditor() {
                         ? layer.text || 'Texto vazio'
                         : layer.type === 'emoji'
                         ? `Emoji ${layer.emoji}`
+                        : layer.type === 'image'
+                        ? `Sticker: ${layer.label}`
                         : `Forma (${layer.shape})`;
                     const isSel = layer.id === selectedId;
 
@@ -1791,8 +2129,6 @@ export function MemeEditor() {
         </section>
       </div>
 
-      <AdSlot slotName="editor-below" />
-
       {/* Import by URL Modal */}
       {showUrlModal && (
         <div
@@ -1994,6 +2330,27 @@ export function MemeEditor() {
           </div>
         </div>
       )}
+
+      <PostExportModal
+        data={postExportData}
+        onClose={() => setPostExportData(null)}
+        onDownloadAgain={() => {
+          if (postExportData) {
+            triggerBlobDownload(postExportData.blob, postExportData.fileName);
+          }
+        }}
+        onCreateAnother={handleCreateAnotherMeme}
+        onPrimaryCrossAction={() => {
+          setPostExportData(null);
+          handleSendToSticker();
+        }}
+        primaryCrossLabel="Transformar em sticker"
+        onSecondaryCrossAction={() => {
+          setPostExportData(null);
+          handleSendToVideo();
+        }}
+        secondaryCrossLabel="Criar vídeo com esta imagem"
+      />
     </div>
   );
 }
