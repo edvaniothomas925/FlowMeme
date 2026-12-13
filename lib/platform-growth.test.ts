@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildMonetagConfig,
+  MONETAG_CONFIG,
   isRouteAllowedForFormat,
   resolveAdSlotPolicy,
 } from './monetag-config';
@@ -18,37 +18,21 @@ import {
 } from './templates-data';
 import { getActiveSponsorships } from './sponsorship-config';
 
-test('Monetag defaults to completely inactive when no official zone credentials are set', () => {
-  const cfg = buildMonetagConfig({});
-  assert.equal(cfg.globalEnabled, false);
-  assert.equal(cfg.formats.vignette.enabled, false);
-  assert.equal(cfg.formats.inPagePush.enabled, false);
-  assert.equal(cfg.slots['home-feed'].enabled, false);
-  assert.equal(resolveAdSlotPolicy('home-feed', '/', undefined, cfg), null);
-  assert.equal(isRouteAllowedForFormat('/', cfg.formats.vignette, cfg), false);
-});
-
-test('Monetag enforces HTTPS scripts, numeric zone IDs, and excludes studios/admin/offline/privacy', () => {
-  const cfg = buildMonetagConfig({
-    NEXT_PUBLIC_MONETAG_ENABLED: 'true',
-    NEXT_PUBLIC_MONETAG_VIGNETTE_ZONE_ID: '1234567',
-    NEXT_PUBLIC_MONETAG_VIGNETTE_SCRIPT_URL: 'https://alwingulla.com/88/tag.min.js',
-    NEXT_PUBLIC_MONETAG_INPAGE_PUSH_ENABLED: 'false',
-    NEXT_PUBLIC_MONETAG_INPAGE_PUSH_ZONE_ID: '7654321',
-    NEXT_PUBLIC_MONETAG_INPAGE_PUSH_SCRIPT_URL: 'https://alwingulla.com/88/push.js',
-    NEXT_PUBLIC_MONETAG_HOME_ZONE_ID: '9988776',
-    NEXT_PUBLIC_MONETAG_LIBRARY_ZONE_ID: '1122334',
-    NEXT_PUBLIC_MONETAG_SEO_ZONE_ID: '4455667',
-  });
-
-  // Vignette enabled on content/discovery routes, blocked on studios & sensitive routes
+test('Monetag uses the supplied FlowMeme Vignette zone directly from source code', () => {
+  const cfg = MONETAG_CONFIG;
+  assert.equal(cfg.globalEnabled, true);
   assert.equal(cfg.formats.vignette.enabled, true);
+  assert.equal(cfg.formats.vignette.zoneId, '12486124');
+  assert.equal(cfg.formats.vignette.scriptUrl, 'https://n6wxm.com/vignette.min.js');
   assert.equal(cfg.formats.inPagePush.enabled, false);
   assert.equal(isRouteAllowedForFormat('/', cfg.formats.vignette, cfg), true);
   assert.equal(isRouteAllowedForFormat('/biblioteca', cfg.formats.vignette, cfg), true);
   assert.equal(isRouteAllowedForFormat('/memes/angola', cfg.formats.vignette, cfg), true);
+});
 
-  for (const blockedRoute of ['/editor', '/stickers', '/video', '/privacidade', '/offline', '/admin']) {
+test('Monetag blocks studio and sensitive routes and does not render unconfigured display slots', () => {
+  const cfg = MONETAG_CONFIG;
+  for (const blockedRoute of ['/editor', '/stickers', '/stickers/whatsapp', '/video', '/privacidade', '/offline', '/admin']) {
     assert.equal(
       isRouteAllowedForFormat(blockedRoute, cfg.formats.vignette, cfg),
       false,
@@ -56,20 +40,19 @@ test('Monetag enforces HTTPS scripts, numeric zone IDs, and excludes studios/adm
     );
   }
 
-  // Slot route enforcement
-  assert.ok(resolveAdSlotPolicy('home-feed', '/', undefined, cfg));
-  assert.equal(resolveAdSlotPolicy('home-feed', '/editor', undefined, cfg), null);
-  assert.ok(resolveAdSlotPolicy('library-infeed', '/biblioteca', undefined, cfg));
-  assert.ok(resolveAdSlotPolicy('seo-page-mid', '/memes/angola', undefined, cfg));
-  assert.equal(resolveAdSlotPolicy('seo-page-mid', '/privacidade', undefined, cfg), null);
+  assert.equal(resolveAdSlotPolicy('home-feed', '/', undefined, cfg), null);
+  assert.equal(resolveAdSlotPolicy('library-infeed', '/biblioteca', undefined, cfg), null);
+  assert.equal(resolveAdSlotPolicy('seo-page-mid', '/memes/angola', undefined, cfg), null);
+  assert.equal(resolveAdSlotPolicy('home-feed', '/editor', '1234567', cfg), null);
+});
 
-  // Reject insecure http:// script URLs
-  const insecureCfg = buildMonetagConfig({
-    NEXT_PUBLIC_MONETAG_ENABLED: 'true',
-    NEXT_PUBLIC_MONETAG_VIGNETTE_ZONE_ID: '1234567',
-    NEXT_PUBLIC_MONETAG_VIGNETTE_SCRIPT_URL: 'http://insecure.example/tag.js',
-  });
-  assert.equal(insecureCfg.formats.vignette.enabled, false);
+test('Monetag rejects non-HTTPS script URLs and invalid zone IDs', () => {
+  const invalidFormat = {
+    ...MONETAG_CONFIG.formats.vignette,
+    zoneId: 'not-a-zone',
+    scriptUrl: 'http://insecure.example/tag.js',
+  };
+  assert.equal(isRouteAllowedForFormat('/', invalidFormat, MONETAG_CONFIG), false);
 });
 
 test('SEO landing pages have unique routes, titles, meta descriptions, and valid lookup', () => {
