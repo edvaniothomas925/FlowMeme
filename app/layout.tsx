@@ -32,7 +32,7 @@ const jetbrains = JetBrains_Mono({
 const baseUrl = getSiteBaseUrl();
 
 export const viewport: Viewport = {
-  themeColor: '#EA580C',
+  themeColor: '#EA5800',
   width: 'device-width',
   initialScale: 1,
 };
@@ -107,6 +107,12 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${bricolage.variable} ${jakarta.variable} ${jetbrains.variable}`}
     >
+      <head>
+        <meta
+          name="monetag"
+          content="5e047416da042e0b88149111ecc082a0"
+        />
+      </head>
       <body className="antialiased" suppressHydrationWarning>
         <script
           type="application/ld+json"
