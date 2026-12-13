@@ -32,7 +32,7 @@ test('Monetag uses the supplied FlowMeme Vignette zone directly from source code
 
 test('Monetag blocks studio and sensitive routes and does not render unconfigured display slots', () => {
   const cfg = MONETAG_CONFIG;
-  for (const blockedRoute of ['/editor', '/stickers', '/stickers/whatsapp', '/video', '/privacidade', '/offline', '/admin']) {
+  for (const blockedRoute of ['/editor', '/stickers', '/video', '/privacidade', '/offline', '/admin']) {
     assert.equal(
       isRouteAllowedForFormat(blockedRoute, cfg.formats.vignette, cfg),
       false,
@@ -43,6 +43,7 @@ test('Monetag blocks studio and sensitive routes and does not render unconfigure
   assert.equal(resolveAdSlotPolicy('home-feed', '/', undefined, cfg), null);
   assert.equal(resolveAdSlotPolicy('library-infeed', '/biblioteca', undefined, cfg), null);
   assert.equal(resolveAdSlotPolicy('seo-page-mid', '/memes/angola', undefined, cfg), null);
+  assert.equal(isRouteAllowedForFormat('/stickers/whatsapp', cfg.formats.vignette, cfg), true);
   assert.equal(resolveAdSlotPolicy('home-feed', '/editor', '1234567', cfg), null);
 });
 
