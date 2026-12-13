@@ -1,0 +1,6 @@
+{
+  "name": "FlowMeme",
+  "description": "Cria. Diverte. Partilha. Estúdio gratuito e privado para criar memes, stickers estáticos e animados para WhatsApp e vídeos curtos com som.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
