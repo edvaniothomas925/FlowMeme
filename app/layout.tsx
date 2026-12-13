@@ -72,6 +72,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${bricolage.variable} ${jakarta.variable} ${jetbrains.variable}`}
     >
+      <head>
+        <meta name="monetag" content="5e047416da042e0b88149111ecc082a0" />
+      </head>
       <body className="antialiased" suppressHydrationWarning>
         <AppShell>{children}</AppShell>
       </body>
