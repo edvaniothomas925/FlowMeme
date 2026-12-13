@@ -127,7 +127,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="font-medium text-slate-800 dark:text-slate-200">
                 FlowMeme — Uma ferramenta do ecossistema{' '}
                 <a
-                  href="https://flowbusiness.co"
+                  href="https://flowbusiness2026.vercel.app/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline decoration-slate-400 hover:text-orange-600 dark:hover:text-orange-400"
