@@ -32,7 +32,8 @@ export interface MonetagConfiguration {
 }
 
 const BLOCKED_ROUTE_PREFIXES = ['/admin', '/offline', '/privacidade'];
-const STUDIO_ROUTE_PREFIXES = ['/editor', '/stickers', '/video'];
+const STUDIO_ROUTE_PREFIXES = ['/editor', '/video'];
+const STUDIO_EXACT_ROUTES = ['/stickers'];
 
 /**
  * Monetag settings are maintained in source code, not Vercel environment
@@ -47,7 +48,7 @@ export const MONETAG_CONFIG: MonetagConfiguration = {
       zoneId: '12486124',
       scriptUrl: 'https://n6wxm.com/vignette.min.js',
       frequencyMinutes: 5,
-      excludedPrefixes: [...BLOCKED_ROUTE_PREFIXES, ...STUDIO_ROUTE_PREFIXES],
+      excludedPrefixes: [...BLOCKED_ROUTE_PREFIXES, ...STUDIO_ROUTE_PREFIXES, ...STUDIO_EXACT_ROUTES],
     },
     // Keep In-Page Push disabled until a separate official zone is supplied.
     inPagePush: {
@@ -154,7 +155,7 @@ export function resolveAdSlotPolicy(
     ) ||
     STUDIO_ROUTE_PREFIXES.some(
       (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
-    )
+    ) || STUDIO_EXACT_ROUTES.includes(normalized)
   ) {
     return null;
   }
